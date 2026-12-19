@@ -15,6 +15,12 @@ def _make_dir(path: Path) -> Path:
     return path
 
 
+def _make_executable(path: Path) -> Path:
+    _make_file(path)
+    path.chmod(0o755)
+    return path
+
+
 def test_find_linux_user_installation(tmp_path, monkeypatch, isolated_env):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setattr(_locate.sys, "platform", "linux")
@@ -27,6 +33,21 @@ def test_find_linux_user_installation(tmp_path, monkeypatch, isolated_env):
     assert installation.libpath == lib.resolve()
     assert installation.plugindir == plugins.resolve()
     assert installation.bindir is None
+    assert installation.csoundbin is None
+
+
+def test_find_linux_user_installation_detects_csound_binary(tmp_path,
+                                                            monkeypatch,
+                                                            isolated_env):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    _make_file(tmp_path / ".local/csound/libcsound64.so")
+    binary = _make_file(tmp_path / ".local/csound/csound")
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == binary.resolve()
 
 
 def test_find_linux_system_installation(tmp_path, monkeypatch, isolated_env):
@@ -43,6 +64,22 @@ def test_find_linux_system_installation(tmp_path, monkeypatch, isolated_env):
     assert installation is not None
     assert installation.libpath == lib.resolve()
     assert installation.plugindir == plugins.resolve()
+
+
+def test_find_linux_system_installation_detects_binary_in_bin(tmp_path,
+                                                              monkeypatch,
+                                                              isolated_env):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    monkeypatch.setattr(_locate, "_LINUX_USER_LIB", tmp_path / "missing.so")
+    monkeypatch.setattr(_locate, "_LINUX_SYSTEM_LIB",
+                        _make_file(tmp_path / "system/lib/libcsound64.so"))
+    binary = _make_file(tmp_path / "system/bin/csound")
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == binary.resolve()
 
 
 def test_find_linux_plugin_dir_is_optional(tmp_path, monkeypatch, isolated_env):
@@ -71,6 +108,65 @@ def test_environment_takes_precedence(tmp_path, monkeypatch, isolated_env):
     assert installation.plugindir == plugins.resolve()
 
 
+def test_environment_detects_csound_binary(tmp_path, monkeypatch,
+                                           isolated_env):
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    lib = _make_file(tmp_path / "custom/lib/libcsound64.so")
+    binary = _make_file(tmp_path / "custom/bin/csound")
+    monkeypatch.setenv("LIBCSOUNDPATH", str(lib))
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == binary.resolve()
+
+
+def test_find_csound_binary_prefers_path(tmp_path, monkeypatch, isolated_env):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    _make_file(tmp_path / ".local/csound/libcsound64.so")
+    # A binary next to the library that must not win over PATH.
+    _make_executable(tmp_path / ".local/csound/csound")
+    bindir = _make_dir(tmp_path / "path-bin")
+    on_path = _make_executable(bindir / "csound")
+    monkeypatch.setenv("PATH", str(bindir))
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == on_path.resolve()
+
+
+def test_find_csound_binary_from_path_only(tmp_path, monkeypatch, isolated_env):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    lib = _make_file(tmp_path / ".local/csound/libcsound64.so")
+    bindir = _make_dir(tmp_path / "path-bin")
+    on_path = _make_executable(bindir / "csound")
+    monkeypatch.setenv("PATH", str(bindir))
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.libpath == lib.resolve()
+    assert installation.csoundbin == on_path.resolve()
+
+
+def test_environment_uses_binary_from_path(tmp_path, monkeypatch,
+                                           isolated_env):
+    monkeypatch.setattr(_locate.sys, "platform", "linux")
+    lib = _make_file(tmp_path / "custom/libcsound64.so")
+    bindir = _make_dir(tmp_path / "path-bin")
+    on_path = _make_executable(bindir / "csound")
+    monkeypatch.setenv("LIBCSOUNDPATH", str(lib))
+    monkeypatch.setenv("PATH", str(bindir))
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == on_path.resolve()
+
+
 def test_bad_environment_path_is_ignored_by_find(tmp_path, monkeypatch,
                                                  isolated_env):
     monkeypatch.setattr(_locate.sys, "platform", "linux")
@@ -94,6 +190,7 @@ def test_find_windows_installation(tmp_path, monkeypatch, isolated_env):
     monkeypatch.delenv("ProgramFiles", raising=False)
     dll = _make_file(tmp_path / "Csound7/bin/csound7_64.dll")
     plugins = _make_dir(tmp_path / "Csound7/plugins64")
+    binary = _make_file(tmp_path / "Csound7/bin/csound.exe")
 
     installation = find_csound()
 
@@ -101,6 +198,7 @@ def test_find_windows_installation(tmp_path, monkeypatch, isolated_env):
     assert installation.libpath == dll.resolve()
     assert installation.plugindir == plugins.resolve()
     assert installation.bindir == (tmp_path / "Csound7/bin").resolve()
+    assert installation.csoundbin == binary.resolve()
 
 
 def test_find_windows_legacy_library_name(tmp_path, monkeypatch, isolated_env):
@@ -128,6 +226,41 @@ def test_find_macos_installation(tmp_path, monkeypatch, isolated_env):
     assert installation is not None
     assert installation.libpath == lib.resolve()
     assert installation.plugindir == plugins.resolve()
+
+
+def test_find_macos_installation_detects_csound_binary(tmp_path, monkeypatch,
+                                                       isolated_env):
+    monkeypatch.setattr(_locate.sys, "platform", "darwin")
+    app = tmp_path / "Csound"
+    lib = _make_file(app / "CsoundLib64.framework/CsoundLib64")
+    monkeypatch.setattr(_locate, "_MACOS_LIB", lib)
+    binary = _make_file(app / "csound")
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.csoundbin == binary.resolve()
+
+
+def test_normalize_preserves_explicit_csound_binary(tmp_path):
+    lib = _make_file(tmp_path / "lib/libcsound64.so")
+    binary = _make_file(tmp_path / "bin/csound")
+
+    installation = _locate._normalize(
+        CsoundInstallation(lib, csoundbin=binary))
+
+    assert installation is not None
+    assert installation.csoundbin == binary.resolve()
+
+
+def test_normalize_ignores_missing_csound_binary(tmp_path, isolated_env):
+    lib = _make_file(tmp_path / "lib/libcsound64.so")
+
+    installation = _locate._normalize(
+        CsoundInstallation(lib, csoundbin=tmp_path / "missing/csound"))
+
+    assert installation is not None
+    assert installation.csoundbin is None
 
 
 def test_as_env():

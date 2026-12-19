@@ -31,6 +31,7 @@ Usage
     installation = ensure_csound()
     print(installation.libpath)
     print(installation.plugindir)
+    print(installation.csoundbin)
 
     # LIBCSOUNDPATH and OPCODE7DIR64 now point at the installation, so any
     # Csound binding imported afterwards can find it.
@@ -39,11 +40,19 @@ Usage
 Importing ``getcsound`` is side-effect free; installation only happens when
 ``ensure_csound()`` (or one of the ``install_csound_*`` functions) is called.
 
+By default macOS and Windows install the latest successful ``csound_builds``
+workflow build. Pass ``release=True`` to ``ensure_csound()`` or
+``install_csound()`` to install the latest official GitHub release instead;
+the flag is ignored on Linux, which always installs from a release.
+
 To locate an existing installation without installing anything and without
 changing the environment, use ``find_csound()``. It returns a
 ``CsoundInstallation`` or ``None``. Only the locations used by the official
 Csound 7 installers are searched; set ``LIBCSOUNDPATH`` to use an installation
-somewhere else.
+somewhere else. When a ``csound`` executable is found, its path is available
+as ``installation.csoundbin``; ``PATH`` is searched first (as with
+``which csound``), then the location next to the library. Otherwise it is
+``None``.
 
 The ``CsoundInstallation`` object exposes the paths and can produce the
 environment variables for the installation:
@@ -54,6 +63,8 @@ environment variables for the installation:
 
     installation = find_csound()
     if installation is not None:
+        print(installation.csoundbin)
+        # /home/user/.local/csound/csound
         print(installation.as_env())
         # {'LIBCSOUNDPATH': '/home/user/.local/csound/libcsound64.so',
         #  'OPCODE7DIR64': '/home/user/.local/lib/csound/7.0/plugins64'}

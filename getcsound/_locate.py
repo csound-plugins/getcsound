@@ -8,6 +8,7 @@ installers on Linux, macOS and Windows. Set ``LIBCSOUNDPATH`` (and optionally
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from collections.abc import MutableMapping
 from dataclasses import dataclass
@@ -40,11 +41,14 @@ class CsoundInstallation:
         bindir: directory containing the Csound DLLs on Windows, if known. It
             is added to ``PATH`` so that dependencies such as libsndfile can be
             resolved when the library is loaded.
+        csoundbin: absolute path to the ``csound`` executable, if it was
+            found on ``PATH`` or next to the library.
     """
 
     libpath: Path
     plugindir: Path | None = None
     bindir: Path | None = None
+    csoundbin: Path | None = None
 
     def as_env(self) -> dict[str, str]:
         """Return the environment variables needed to use this installation.
@@ -84,8 +88,50 @@ class CsoundInstallation:
         environ["PATH"] = os.pathsep.join(entries)
 
 
+def _csound_binary_name(libpath: Path) -> str:
+    """Return the name of the csound executable for this library."""
+    return "csound.exe" if libpath.suffix.lower() == ".dll" else "csound"
+
+
+def _csound_on_path(name: str) -> Path | None:
+    """Return the executable called ``name`` found on ``PATH``, if any.
+
+    This is the Python equivalent of ``which``: it honours ``PATH`` and, on
+    Windows, ``PATHEXT``. No process is started.
+    """
+    found = shutil.which(name)
+    return Path(found).resolve() if found else None
+
+
+def _find_csound_binary(libpath: Path,
+                        bindir: Path | None = None) -> Path | None:
+    """Return the csound executable for ``libpath``, if present.
+
+    ``PATH`` is always searched first, as ``which csound`` would. When the
+    executable is not on ``PATH``, locations derived from ``libpath`` are
+    tried: next to the library (portable Linux and Windows installations), in
+    the sibling ``bin`` directory (system-wide Linux installations) and in the
+    parent of the framework directory (macOS).
+    """
+    name = _csound_binary_name(libpath)
+    on_path = _csound_on_path(name)
+    if on_path is not None:
+        return on_path
+
+    parent = libpath.parent
+    directories = [parent]
+    if bindir is not None:
+        directories.append(bindir)
+    directories.extend([parent.parent / "bin", parent.parent])
+    for directory in directories:
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
 def _normalize(installation: CsoundInstallation) -> CsoundInstallation | None:
-    """Return an installation with only existing paths, or None."""
+    """Return an installation with existing paths and its csound binary."""
     libpath = installation.libpath
     if not libpath.is_file():
         return None
@@ -95,9 +141,17 @@ def _normalize(installation: CsoundInstallation) -> CsoundInstallation | None:
     bindir = installation.bindir
     if bindir is not None and not bindir.is_dir():
         bindir = None
-    return CsoundInstallation(libpath.resolve(),
-                              plugindir.resolve() if plugindir is not None else None,
-                              bindir.resolve() if bindir is not None else None)
+    csoundbin = installation.csoundbin
+    if csoundbin is not None and not csoundbin.is_file():
+        csoundbin = None
+    if csoundbin is None:
+        csoundbin = _find_csound_binary(libpath, bindir)
+    return CsoundInstallation(
+        libpath=libpath.resolve(),
+        plugindir=plugindir.resolve() if plugindir is not None else None,
+        bindir=bindir.resolve() if bindir is not None else None,
+        csoundbin=csoundbin.resolve() if csoundbin is not None else None,
+    )
 
 
 def _linux_candidates() -> list[CsoundInstallation]:
@@ -167,6 +221,11 @@ def find_csound() -> CsoundInstallation | None:
     existing file, the standard installation locations for the current
     platform are searched. No installation is attempted and the environment is
     not modified.
+
+    When a ``csound`` executable is found, its path is available as
+    :attr:`CsoundInstallation.csoundbin`. ``PATH`` is searched first, as
+    ``which csound`` would; otherwise the executable is looked for next to the
+    library.
 
     Returns:
         the installation, or None if no Csound library was found.

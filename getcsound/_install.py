@@ -20,6 +20,7 @@ from pathlib import Path
 from ._errors import CsoundInstallError, CsoundNotFoundError
 from ._locate import (
     CsoundInstallation,
+    _find_csound_binary,
     _linux_candidates,
     _macos_candidates,
     _windows_candidates,
@@ -71,7 +72,8 @@ def install_disabled() -> bool:
     return False
 
 
-def install_csound_linux(quiet: bool = True) -> CsoundInstallation:
+def install_csound_linux(quiet: bool = True,
+                         release: bool = False) -> CsoundInstallation:
     """Install Csound 7 on Linux by running the bundled installer.
 
     This runs the bundled copy of the official installer at
@@ -80,6 +82,9 @@ def install_csound_linux(quiet: bool = True) -> CsoundInstallation:
     ``csound-plugins/csound-plugins`` GitHub repository, verifies its SHA-256
     checksum and installs it. ``--no-risset`` is always passed so that risset is
     never installed.
+
+    Linux always installs from a release, so ``release`` is accepted for API
+    consistency but ignored.
 
     When running inside a terminal the installer is run interactively;
     otherwise it is run with ``--user -y`` so that Csound is installed to
@@ -92,6 +97,7 @@ def install_csound_linux(quiet: bool = True) -> CsoundInstallation:
 
     Args:
         quiet: only print essential installer output.
+        release: ignored on Linux; the portable release is always used.
 
     Returns:
         the newly installed Csound installation.
@@ -125,8 +131,10 @@ def install_csound_linux(quiet: bool = True) -> CsoundInstallation:
             raise CsoundInstallError(
                 f"Csound 7 installation failed: plugin directory "
                 f"'{candidate.plugindir}' was not found")
-        installation = CsoundInstallation(candidate.libpath.resolve(),
-                                          candidate.plugindir.resolve())
+        installation = CsoundInstallation(
+            candidate.libpath.resolve(),
+            candidate.plugindir.resolve(),
+            csoundbin=_find_csound_binary(candidate.libpath))
         installation.update_environ()
         logger.info("Csound installed successfully to %s", candidate.libpath.parent)
         return installation
@@ -136,21 +144,23 @@ def install_csound_linux(quiet: bool = True) -> CsoundInstallation:
         "the standard locations")
 
 
-def install_csound_macos(quiet: bool = True) -> CsoundInstallation:
-    """Install the latest Csound 7 .pkg for macOS by running the installer.
+def install_csound_macos(quiet: bool = True,
+                         release: bool = False) -> CsoundInstallation:
+    """Install Csound 7 on macOS by running the bundled installer.
 
-    The official Csound 7 macOS package is produced by the ``csound_builds``
-    workflow of the csound/csound repository on the ``develop`` branch and is
-    installed with the system ``installer`` under sudo. An interactive terminal
-    session is used when available (so sudo can prompt for the password). When
-    there is no terminal (e.g. on CI) the install still succeeds if sudo is
-    configured to run password-less.
+    By default the official Csound 7 macOS package is produced by the
+    ``csound_builds`` workflow of the csound/csound repository on the
+    ``develop`` branch and is installed with the system ``installer`` under
+    sudo. With ``release=True`` the ``--release`` option is passed to the
+    installer, which installs the latest official GitHub release instead of
+    the latest successful workflow artifact. An interactive terminal session is
+    used when available (so sudo can prompt for the password). When there is no
+    terminal (e.g. on CI) the install still succeeds if sudo is configured to
+    run password-less.
 
     This runs the bundled copy of the one-line installer used at
-    https://csound-plugins.github.io/getcsound.sh, which resolves the latest
-    successful workflow run, downloads its ``csound-7.*-macos*`` artifact
-    through the anonymous nightly.link mirror and installs the extracted .pkg.
-    ``--no-risset`` is always passed so that risset is never installed.
+    https://csound-plugins.github.io/getcsound.sh. ``--no-risset`` is always
+    passed so that risset is never installed.
 
     After installation the environment variables ``LIBCSOUNDPATH`` and
     ``OPCODE7DIR64`` point to the installed library and plugin directory, so
@@ -159,6 +169,8 @@ def install_csound_macos(quiet: bool = True) -> CsoundInstallation:
 
     Args:
         quiet: only print essential installer output.
+        release: install the package published with the latest GitHub release
+            instead of the latest successful workflow run.
 
     Returns:
         the newly installed Csound installation.
@@ -174,6 +186,8 @@ def install_csound_macos(quiet: bool = True) -> CsoundInstallation:
             f"    curl -fsSL {_CSOUND_SH_URL} | bash")
     with importlib.resources.as_file(installer) as script:
         args = ["bash", str(script), "--no-risset"]
+        if release:
+            args.append("--release")
         if quiet:
             args.append("--quiet")
         run_installer(args, failure_hint=hint)
@@ -185,7 +199,8 @@ def install_csound_macos(quiet: bool = True) -> CsoundInstallation:
             candidate.libpath.resolve(),
             candidate.plugindir.resolve()
             if candidate.plugindir is not None and candidate.plugindir.is_dir()
-            else None)
+            else None,
+            csoundbin=_find_csound_binary(candidate.libpath))
         installation.update_environ()
         logger.info("Csound installed successfully to %s",
                     candidate.libpath.parents[1])
@@ -238,15 +253,18 @@ def _windows_is_admin(powershell: str | None = None) -> bool:
     return result.returncode == 0
 
 
-def install_csound_windows(quiet: bool = True) -> CsoundInstallation:
-    """Install the latest Csound 7 for Windows by running the installer.
+def install_csound_windows(quiet: bool = True,
+                           release: bool = False) -> CsoundInstallation:
+    """Install Csound 7 on Windows by running the installer.
 
-    This runs the bundled copy of the official installer at
+    By default this runs the bundled copy of the official installer at
     https://csound-plugins.github.io/getcsound.ps1 with Windows PowerShell. The
     installer resolves the latest successful ``csound_builds`` workflow run of
     the ``csound/csound`` repository on the ``develop`` branch, downloads the
     Windows x86_64 Inno Setup package and installs it silently to
-    ``%ProgramFiles%\\Csound7``. Windows on ARM64 is not supported yet.
+    ``%ProgramFiles%\\Csound7``. With ``release=True`` the ``--release`` option
+    is passed to the installer, which installs the latest official GitHub
+    release instead. Windows on ARM64 is not supported yet.
 
     The package is installed machine-wide and needs admin rights: when the
     current session is not elevated the installer triggers a UAC prompt, so an
@@ -263,6 +281,8 @@ def install_csound_windows(quiet: bool = True) -> CsoundInstallation:
     Args:
         quiet: pass ``--quiet`` to the installer to only print essential
             output.
+        release: install the package published with the latest GitHub release
+            instead of the latest successful workflow run.
 
     Returns:
         the newly installed Csound installation.
@@ -308,6 +328,8 @@ def install_csound_windows(quiet: bool = True) -> CsoundInstallation:
     with importlib.resources.as_file(installer) as script:
         args = [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
                 "-File", str(script), "--no-risset"]
+        if release:
+            args.append("--release")
         if quiet:
             args.append("--quiet")
         run_installer(args, failure_hint=hint)
@@ -315,14 +337,17 @@ def install_csound_windows(quiet: bool = True) -> CsoundInstallation:
     for candidate in _windows_candidates():
         if not candidate.libpath.is_file():
             continue
+        plugindir = (candidate.plugindir.resolve()
+                     if candidate.plugindir is not None
+                     and candidate.plugindir.is_dir() else None)
+        bindir = (candidate.bindir.resolve()
+                  if candidate.bindir is not None
+                  and candidate.bindir.is_dir() else None)
         installation = CsoundInstallation(
             candidate.libpath.resolve(),
-            candidate.plugindir.resolve()
-            if candidate.plugindir is not None and candidate.plugindir.is_dir()
-            else None,
-            candidate.bindir.resolve()
-            if candidate.bindir is not None and candidate.bindir.is_dir()
-            else None)
+            plugindir,
+            bindir,
+            csoundbin=_find_csound_binary(candidate.libpath, bindir))
         installation.update_environ()
         logger.info("Csound installed successfully to %s",
                     candidate.libpath.parent.parent)
@@ -334,27 +359,35 @@ def install_csound_windows(quiet: bool = True) -> CsoundInstallation:
         f"not found in '{first.bindir}'")
 
 
-def install_csound(quiet: bool = True) -> CsoundInstallation:
+def install_csound(quiet: bool = True,
+                   release: bool = False) -> CsoundInstallation:
     """Install Csound 7 for the current platform.
 
     Dispatches to :func:`install_csound_linux`, :func:`install_csound_macos`
     or :func:`install_csound_windows`. The newly installed installation is
     returned and the environment of the current process is updated so that
     ``LIBCSOUNDPATH`` and ``OPCODE7DIR64`` point at it.
+
+    Args:
+        quiet: only print essential installer output.
+        release: on macOS and Windows, install the latest official GitHub
+            release instead of the latest successful workflow run. Ignored on
+            Linux, which always installs from a release.
     """
     if sys.platform == "linux":
-        return install_csound_linux(quiet=quiet)
+        return install_csound_linux(quiet=quiet, release=release)
     if sys.platform == "darwin":
-        return install_csound_macos(quiet=quiet)
+        return install_csound_macos(quiet=quiet, release=release)
     if sys.platform.startswith("win"):
-        return install_csound_windows(quiet=quiet)
+        return install_csound_windows(quiet=quiet, release=release)
     raise CsoundInstallError(
         f"Automatic Csound installation is not supported on {sys.platform!r}.\n"
         + _manual_install_hint())
 
 
 def ensure_csound(quiet: bool = True,
-                  install: bool | None = None) -> CsoundInstallation:
+                  install: bool | None = None,
+                  release: bool = False) -> CsoundInstallation:
     """Return a usable Csound 7 installation, installing it if necessary.
 
     This is the main entry point for packages that want Csound to be available
@@ -368,6 +401,9 @@ def ensure_csound(quiet: bool = True,
             automatic installation is enabled unless ``GETCSOUND_INSTALL`` (or
             the compatibility alias ``LIBCSOUND_INSTALL``) is set to ``0``,
             ``false``, ``no`` or ``off``.
+        release: on macOS and Windows, install the latest official GitHub
+            release instead of the latest successful workflow run. Ignored on
+            Linux, which always installs from a release.
 
     Returns:
         the Csound installation. ``LIBCSOUNDPATH`` and, when known,
@@ -397,4 +433,4 @@ def ensure_csound(quiet: bool = True,
             "Csound 7 was not found and automatic installation is disabled.\n"
             + _manual_install_hint())
 
-    return install_csound(quiet=quiet)
+    return install_csound(quiet=quiet, release=release)

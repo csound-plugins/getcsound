@@ -10,4 +10,8 @@ def isolated_env(monkeypatch):
     for name in ("LIBCSOUNDPATH", "OPCODE7DIR64",
                  "GETCSOUND_INSTALL", "LIBCSOUND_INSTALL"):
         os.environ.pop(name, None)
+    # The locator looks for the csound executable on PATH first. Keep tests
+    # independent of a Csound installed on the host. An empty PATH makes
+    # shutil.which() return None immediately.
+    os.environ["PATH"] = ""
     return os.environ

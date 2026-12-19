@@ -62,12 +62,13 @@ def test_ensure_installs_when_not_found(tmp_path, monkeypatch, isolated_env):
     calls = []
     monkeypatch.setattr(_install, "find_csound", lambda: None)
     monkeypatch.setattr(_install, "install_csound",
-                        lambda quiet=True: calls.append(quiet) or installation)
+                        lambda quiet=True, release=False:
+                            calls.append((quiet, release)) or installation)
 
-    result = ensure_csound(quiet=False)
+    result = ensure_csound(quiet=False, release=True)
 
     assert result is installation
-    assert calls == [False]
+    assert calls == [(False, True)]
 
 
 def test_ensure_install_true_overrides_disabled_environment(
@@ -75,7 +76,7 @@ def test_ensure_install_true_overrides_disabled_environment(
     installation = _fake_installation(tmp_path)
     monkeypatch.setattr(_install, "find_csound", lambda: None)
     monkeypatch.setattr(_install, "install_csound",
-                        lambda quiet=True: installation)
+                        lambda quiet=True, release=False: installation)
     monkeypatch.setenv("GETCSOUND_INSTALL", "0")
 
     assert ensure_csound(install=True) is installation

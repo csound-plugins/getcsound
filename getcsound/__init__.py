@@ -9,8 +9,8 @@ available on the user's machine without asking them to install it manually::
     # LIBCSOUNDPATH and OPCODE7DIR64 now point at a usable Csound 7.
     import libcsound  # or any other Csound binding
 
-    # installation.libpath, installation.plugindir and installation.bindir
-    # describe the installation without loading it.
+    # installation.libpath, installation.plugindir, installation.bindir and
+    # installation.csoundbin describe the installation without loading it.
 
 The package is pure Python and has no runtime dependencies. It deliberately
 does **not** import :mod:`ctypes` or depend on ``libcsound``, so it can be used
@@ -18,7 +18,9 @@ even by projects that must remain free of binary dependencies.
 
 Importing ``getcsound`` does not install anything. Installation happens only
 when :func:`ensure_csound` (or one of the ``install_csound_*`` functions) is
-called.
+called. On macOS and Windows, pass ``release=True`` to install the latest
+official GitHub release instead of the latest successful workflow build; the
+flag is ignored on Linux, which always installs from a release.
 
 The official installers are bundled with the package and are run with bash or
 PowerShell:
