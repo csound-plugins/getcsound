@@ -42,7 +42,6 @@ def test_install_csound_linux_noninteractive(tmp_path, monkeypatch,
     (cmd,) = calls
     assert cmd[0] == "bash"
     assert cmd[1].endswith("getcsound.sh")
-    assert "--no-risset" in cmd
     assert "--user" in cmd
     assert "-y" in cmd
     assert "--quiet" in cmd
@@ -113,7 +112,6 @@ def test_install_csound_macos(tmp_path, monkeypatch, isolated_env):
     (cmd,) = calls
     assert cmd[0] == "bash"
     assert cmd[1].endswith("getcsound.sh")
-    assert "--no-risset" in cmd
     assert "--quiet" in cmd
 
 
@@ -211,8 +209,7 @@ def test_install_csound_windows(tmp_path, monkeypatch, isolated_env):
     assert cmd[0] == "/bin/true"
     assert "-NoProfile" in cmd
     assert "-ExecutionPolicy" in cmd
-    assert cmd[-3].endswith("getcsound.ps1")
-    assert cmd[-2] == "--no-risset"
+    assert cmd[-2].endswith("getcsound.ps1")
     assert cmd[-1] == "--quiet"
 
 

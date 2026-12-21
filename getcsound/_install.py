@@ -80,8 +80,7 @@ def install_csound_linux(quiet: bool = True,
     https://csound-plugins.github.io/getcsound.sh with bash. The installer
     downloads the portable Csound 7 release from the
     ``csound-plugins/csound-plugins`` GitHub repository, verifies its SHA-256
-    checksum and installs it. ``--no-risset`` is always passed so that risset is
-    never installed.
+    checksum and installs it.
 
     Linux always installs from a release, so ``release`` is accepted for API
     consistency but ignored.
@@ -113,7 +112,7 @@ def install_csound_linux(quiet: bool = True,
     # as_file() yields a real filesystem path, extracting to a temporary file
     # first when the package is loaded from an archive (e.g. a zip).
     with importlib.resources.as_file(installer) as script:
-        options = ["bash", str(script), "--no-risset"]
+        options = ["bash", str(script)]
         if not stdin_is_tty():
             # No terminal (e.g. on CI): install for the current user and answer
             # yes to any prompt, so that no password is needed and the
@@ -159,8 +158,7 @@ def install_csound_macos(quiet: bool = True,
     run password-less.
 
     This runs the bundled copy of the one-line installer used at
-    https://csound-plugins.github.io/getcsound.sh. ``--no-risset`` is always
-    passed so that risset is never installed.
+    https://csound-plugins.github.io/getcsound.sh.
 
     After installation the environment variables ``LIBCSOUNDPATH`` and
     ``OPCODE7DIR64`` point to the installed library and plugin directory, so
@@ -185,7 +183,7 @@ def install_csound_macos(quiet: bool = True,
             "Alternatively, Csound can be installed manually:\n"
             f"    curl -fsSL {_CSOUND_SH_URL} | bash")
     with importlib.resources.as_file(installer) as script:
-        args = ["bash", str(script), "--no-risset"]
+        args = ["bash", str(script)]
         if release:
             args.append("--release")
         if quiet:
@@ -269,8 +267,7 @@ def install_csound_windows(quiet: bool = True,
     The package is installed machine-wide and needs admin rights: when the
     current session is not elevated the installer triggers a UAC prompt, so an
     interactive (or pre-elevated) session is required. On CI runners the
-    session is usually already elevated. ``--no-risset`` is always passed so
-    that risset is never installed.
+    session is usually already elevated.
 
     After a successful installation the environment variables
     ``LIBCSOUNDPATH`` and ``OPCODE7DIR64`` point to the installed library and
@@ -327,7 +324,7 @@ def install_csound_windows(quiet: bool = True,
             f"    irm {_CSOUND_PS1_URL} | iex")
     with importlib.resources.as_file(installer) as script:
         args = [powershell, "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", str(script), "--no-risset"]
+                "-File", str(script)]
         if release:
             args.append("--release")
         if quiet:
