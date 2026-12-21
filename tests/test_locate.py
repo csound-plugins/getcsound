@@ -242,6 +242,41 @@ def test_find_macos_installation_detects_csound_binary(tmp_path, monkeypatch,
     assert installation.csoundbin == binary.resolve()
 
 
+def test_find_macos_framework_resolved_library_detects_csound_binary(
+        tmp_path, monkeypatch, isolated_env):
+    monkeypatch.setattr(_locate.sys, "platform", "darwin")
+    app = tmp_path / "Csound"
+    lib = _make_file(
+        app / "CsoundLib64.framework/Versions/7.0/CsoundLib64")
+    plugins = _make_dir(
+        app / "CsoundLib64.framework/Versions/7.0/Resources/Opcodes64")
+    binary = _make_file(app / "csound")
+    monkeypatch.setattr(_locate, "_MACOS_LIB", lib)
+    monkeypatch.setattr(_locate, "_MACOS_PLUGINS", plugins)
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.libpath == lib.resolve()
+    assert installation.csoundbin == binary.resolve()
+
+
+def test_environment_macos_framework_resolved_library_detects_binary(
+        tmp_path, monkeypatch, isolated_env):
+    monkeypatch.setattr(_locate.sys, "platform", "darwin")
+    app = tmp_path / "Csound"
+    lib = _make_file(
+        app / "CsoundLib64.framework/Versions/7.0/CsoundLib64")
+    binary = _make_file(app / "csound")
+    monkeypatch.setenv("LIBCSOUNDPATH", str(lib))
+
+    installation = find_csound()
+
+    assert installation is not None
+    assert installation.libpath == lib.resolve()
+    assert installation.csoundbin == binary.resolve()
+
+
 def test_normalize_preserves_explicit_csound_binary(tmp_path):
     lib = _make_file(tmp_path / "lib/libcsound64.so")
     binary = _make_file(tmp_path / "bin/csound")

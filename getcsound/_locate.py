@@ -123,6 +123,13 @@ def _find_csound_binary(libpath: Path,
     if bindir is not None:
         directories.append(bindir)
     directories.extend([parent.parent / "bin", parent.parent])
+    # On macOS the framework library can resolve through Versions/<ver>/ inside
+    # CsoundLib64.framework, so the executable is above the .framework directory
+    # rather than at one of the fixed parent offsets.
+    for ancestor in (parent, *parent.parents):
+        if ancestor.suffix == ".framework":
+            directories.append(ancestor.parent)
+            break
     for directory in directories:
         candidate = directory / name
         if candidate.is_file():
