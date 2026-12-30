@@ -12,7 +12,7 @@ authors = [
 license = "LGPL-2.1-or-later"
 license-files = ["LICENSE"]
 readme = "README.rst"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 keywords = ["csound", "installer", "audio"]
 classifiers = [
     "Development Status :: 4 - Beta",
